@@ -204,7 +204,7 @@ impl Iterator for HeaderIter {
 impl TryFrom<Vec<HeaderField>> for Header {
     type Error = HeaderError;
     fn try_from(headers: Vec<HeaderField>) -> Result<Self, Self::Error> {
-        let mut fields = HeaderMap::with_capacity(headers.len());
+        let mut fields = HeaderMap::try_with_capacity(headers.len()).unwrap_or_default();
         let mut pseudo = Pseudo::default();
         let mut regular_field_seen = false;
 
@@ -247,7 +247,9 @@ impl TryFrom<Vec<HeaderField>> for Header {
                 }
                 Field::Header((n, v)) => {
                     regular_field_seen = true;
-                    fields.append(n, v);
+                    fields
+                        .try_append(n, v)
+                        .map_err(|_| HeaderError::ExcessiveHeaders)?;
                 }
                 Field::Protocol(p) => {
                     set_pseudo(&mut pseudo.protocol, p, ":protocol")?;
@@ -485,6 +487,7 @@ pub enum HeaderError {
     ContradictedAuthority,
     PseudoAfterRegularField,
     DuplicatePseudoHeader(&'static str),
+    ExcessiveHeaders,
     DuplicateHost,
 }
 
@@ -533,6 +536,7 @@ impl fmt::Display for HeaderError {
                     "pseudo-header field appears after a regular header field"
                 )
             }
+            HeaderError::ExcessiveHeaders => f.write_str("too many distinct header fields"),
         }
     }
 }
