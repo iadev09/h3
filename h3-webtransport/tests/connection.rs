@@ -189,7 +189,8 @@ async fn sessions_do_not_take_the_driver_or_discard_pending_headers() {
     let (_connect2, _connect_recv2) = request(&peer, true).await;
     let (req, stream) = resolved_request(&mut driver).await;
     let second = driver.accept_session(req, stream).await.unwrap();
-    assert_ne!(session.session_id(), second.session_id());
+    assert_eq!(u64::from(session.session_id()), 4);
+    assert_eq!(u64::from(second.session_id()), 12);
     drop(session);
 
     slow.write_all(&wire[1..]).await.unwrap();

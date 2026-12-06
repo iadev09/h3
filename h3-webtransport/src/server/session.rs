@@ -8,7 +8,7 @@ use bytes::Buf;
 use futures_util::task::AtomicWaker;
 use h3::{
     error::{Code, StreamError},
-    quic,
+    quic::{self, StreamId},
     server::RequestStream,
     webtransport::SessionId,
 };
@@ -285,6 +285,11 @@ pub(super) struct Sessions<C: quic::Connection<B>, B: Buf> {
     retired: BTreeMap<u64, u64>,
 }
 
+fn request_index(id: SessionId) -> Option<u64> {
+    let stream_id = StreamId::try_from(u64::from(id)).ok()?;
+    stream_id.is_request().then(|| stream_id.index())
+}
+
 impl<C: quic::Connection<B>, B: Buf> Sessions<C, B> {
     pub(super) fn new() -> Self {
         Self {
@@ -294,13 +299,13 @@ impl<C: quic::Connection<B>, B: Buf> Sessions<C, B> {
     }
 
     pub(super) fn get(&mut self, id: SessionId) -> Arc<SessionState<C, B>> {
-        let index = u64::from(id);
-        if self
-            .retired
-            .range(..=index)
-            .next_back()
-            .is_some_and(|(_, end)| *end >= index)
-        {
+        let unavailable = request_index(id).map_or(true, |index| {
+            self.retired
+                .range(..=index)
+                .next_back()
+                .is_some_and(|(_, end)| *end >= index)
+        });
+        if unavailable {
             let state = Arc::new(SessionState::new());
             state.terminate(Err(Arc::new(gone())));
             return state;
@@ -312,8 +317,10 @@ impl<C: quic::Connection<B>, B: Buf> Sessions<C, B> {
     }
 
     pub(super) fn retire(&mut self, id: SessionId) -> Option<Arc<SessionState<C, B>>> {
+        // The wire SessionID is a full StreamID. Adjacent client request
+        // streams have contiguous ordinals, which are the tombstone keys.
+        let mut start = request_index(id)?;
         let removed = self.active.remove(&id);
-        let mut start = u64::from(id);
         let mut end = start;
         if let Some((&s, &e)) = self.retired.range(..=start).next_back() {
             if e >= start {
@@ -364,19 +371,24 @@ mod tests {
     fn retired_ids_coalesce_across_http_requests_and_closed_sessions() {
         let mut sessions = Sessions::<h3_quinn::Connection, Bytes>::new();
         for id in (0..4096).step_by(2) {
-            sessions.retire(id.try_into().unwrap());
+            sessions.retire((id * 4).try_into().unwrap());
         }
         for id in (1..4096).step_by(2) {
-            sessions.retire(id.try_into().unwrap());
+            sessions.retire((id * 4).try_into().unwrap());
         }
         assert_eq!(sessions.retired.len(), 1);
         assert_eq!(sessions.retired.get(&0), Some(&4095));
         assert!(sessions
-            .get(42.try_into().unwrap())
+            .get(168.try_into().unwrap())
+            .outcome()
+            .unwrap()
+            .is_err());
+        assert!(sessions
+            .get(169.try_into().unwrap())
             .outcome()
             .unwrap()
             .is_err());
         assert!(sessions.active.is_empty());
-        assert!(sessions.get(4096.try_into().unwrap()).outcome().is_none());
+        assert!(sessions.get(16384.try_into().unwrap()).outcome().is_none());
     }
 }
