@@ -1,6 +1,6 @@
 # Publishing the fork
 
-Publish from `forked/0.0.8` to crates.io. Receive upstream changes from
+Publish from `forked` to crates.io. Receive upstream changes from
 [hyperium/h3](https://github.com/hyperium/h3); send fork branches and release
 tags only to the fork repository selected by the maintainer.
 

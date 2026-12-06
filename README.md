@@ -11,14 +11,15 @@ readiness.
 
 ## Packages
 
-All four packages live in this repository and depend on the forked family:
+All four packages live in this repository and depend on the forked family.
+This checkout prepares `0.0.5`. The published version is `0.0.4`.
 
 | Package | Version | Rust crate name |
 | --- | --- | --- |
-| `h3-forked` | `0.0.4` | `h3` |
-| `h3-quinn-forked` | `0.0.4` | `h3_quinn` |
-| `h3-datagram-forked` | `0.0.4` | `h3_datagram` |
-| `h3-webtransport-forked` | `0.0.4` | `h3_webtransport` |
+| `h3-forked` | `0.0.5` | `h3` |
+| `h3-quinn-forked` | `0.0.5` | `h3_quinn` |
+| `h3-datagram-forked` | `0.0.5` | `h3_datagram` |
+| `h3-webtransport-forked` | `0.0.5` | `h3_webtransport` |
 
 The four packages share one release version, starting at `0.0.1`. Every family
 release advances all four packages together, independently of upstream version
@@ -32,6 +33,42 @@ The shared version is defined in the root `Cargo.toml` under
 The initial fork is based on
 upstream commit [`43745ad`](https://github.com/hyperium/h3/commit/43745ad87e95b0c035ac9c547aad467303213425),
 including all changes merged through that commit.
+
+## Unreleased 0.0.5
+
+This family incorporates upstream through
+[`8485672`](https://github.com/hyperium/h3/commit/8485672) on the H3 `0.0.8`
+baseline. The upstream package baselines remain Quinn adapter `0.0.10`,
+Datagram `0.0.2`, and WebTransport `0.1.2`. The adapter still uses official
+Quinn `0.11`.
+
+- HTTP/3 skips empty DATA frames and informational responses, preserves
+  buffered data across connection loss, and hands owned `Bytes` payloads to
+  Quinn. [#373](https://github.com/hyperium/h3/pull/373),
+  [#385](https://github.com/hyperium/h3/pull/385),
+  [#339](https://github.com/hyperium/h3/pull/339),
+  [#368](https://github.com/hyperium/h3/pull/368).
+- Incoming decoded field sections default to 64 KiB. Frames that require
+  buffering default to a configurable 1 MiB payload limit. Unknown frame
+  payloads are skipped incrementally. [#378](https://github.com/hyperium/h3/pull/378),
+  [#377](https://github.com/hyperium/h3/pull/377),
+  [#366](https://github.com/hyperium/h3/pull/366),
+  [#387](https://github.com/hyperium/h3/pull/387).
+- Duplicate pseudo-headers and received connection-specific fields are rejected.
+  Datagram sends require both endpoints to advertise support. WebTransport
+  uses the full CONNECT stream ID as its session ID and retains the existing
+  driver and session lifecycle. [#395](https://github.com/hyperium/h3/pull/395),
+  [#364](https://github.com/hyperium/h3/pull/364),
+  [#341](https://github.com/hyperium/h3/pull/341),
+  [#394](https://github.com/hyperium/h3/pull/394).
+
+Upgrade the four family requirements together. A Cargo requirement of
+`0.0.4` does not resolve `0.0.5`. Callers that convert between stream IDs and
+session IDs should use `SessionId::from(stream_id)`. The client and server
+builders allow overriding the field and buffered-frame limits independently.
+Claviron passed a native HTTP/3 and WebTransport loopback run against this
+implementation. See the [upstream review log](docs/UPSTREAM.md) for the exact
+contribution revisions and test scope.
 
 ## Release 0.0.4
 
@@ -98,20 +135,20 @@ have not changed.
 
 ## Dependencies
 
-Use the crates.io packages with aliases to retain the upstream Rust import
-names:
+Use these aliases to retain the upstream Rust import names when `0.0.5` is
+available on crates.io. Until then, use `0.0.4` for the published family.
 
 ```toml
 [dependencies]
-h3 = { package = "h3-forked", version = "0.0.4" }
-h3-quinn = { package = "h3-quinn-forked", version = "0.0.4", features = ["datagram"] }
-h3-webtransport = { package = "h3-webtransport-forked", version = "0.0.4" }
+h3 = { package = "h3-forked", version = "0.0.5" }
+h3-quinn = { package = "h3-quinn-forked", version = "0.0.5", features = ["datagram"] }
+h3-webtransport = { package = "h3-webtransport-forked", version = "0.0.5" }
 ```
 
 For direct HTTP Datagram access, add:
 
 ```toml
-h3-datagram = { package = "h3-datagram-forked", version = "0.0.4" }
+h3-datagram = { package = "h3-datagram-forked", version = "0.0.5" }
 ```
 
 `h3-quinn-forked` uses the official Quinn `0.11` series and accepts its
@@ -138,14 +175,14 @@ H3 fork family.
 ## Upstream and maintenance
 
 See the [upstream README](https://github.com/hyperium/h3#readme) for the project
-overview, design, and protocol documentation. The [local examples](https://github.com/iadev09/h3/tree/forked/0.0.8/examples)
+overview, design, and protocol documentation. The [local examples](https://github.com/iadev09/h3/tree/forked/examples)
 use this fork's packages. Upstream adapters that depend on the original `h3`
 package need to be adapted before they can be used with this fork.
 
-`master` tracks upstream. `forked/0.0.8` receives upstream history and validated
-contribution branches by merge. The branch name records the original upstream
-version; fork releases use their own shared version. Unmerged contributions
-are identified above and reviewed again when upstream accepts or revises them.
+`master` tracks upstream. `forked` receives upstream history and validated
+contribution branches by merge. Fork releases use their own shared version.
+Unmerged contributions are identified above and reviewed again when upstream
+accepts or revises them.
 
 Keep general protocol changes on upstream contribution branches, with their
 commits preserved in the fork's ancestry. Fork-only adjustments cover package
@@ -163,10 +200,10 @@ fork adaptations for reconciling later upstream changes.
 
 Report fork packaging or integration issues at
 [iadev09/h3](https://github.com/iadev09/h3/issues). Protocol fixes should be
-contributed upstream when applicable. See [the release workflow](https://github.com/iadev09/h3/blob/forked/0.0.8/docs/PUBLISH.md)
+contributed upstream when applicable. See [the release workflow](https://github.com/iadev09/h3/blob/forked/docs/PUBLISH.md)
 for publication order and provenance.
 
 ## License
 
-[MIT](https://github.com/iadev09/h3/blob/forked/0.0.8/LICENSE). Original copyright notices and contributor attribution are
+[MIT](https://github.com/iadev09/h3/blob/forked/LICENSE). Original copyright notices and contributor attribution are
 preserved.

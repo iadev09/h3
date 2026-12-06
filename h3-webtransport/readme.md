@@ -1,27 +1,28 @@
 # h3-webtransport-forked
 
 The WebTransport extension in the
-[h3-forked family](https://github.com/iadev09/h3/tree/forked/0.0.8). It depends on
+[h3-forked family](https://github.com/iadev09/h3/tree/forked). It depends on
 `h3-forked` and `h3-datagram-forked`.
 
-Add the crates.io dependency:
+For the upcoming `0.0.5` family, use the following dependency. The published
+family is `0.0.4`.
 
 ```toml
 [dependencies]
-h3-webtransport = { package = "h3-webtransport-forked", version = "0.0.4" }
+h3-webtransport = { package = "h3-webtransport-forked", version = "0.0.5" }
 ```
 
 The Rust crate name remains `h3_webtransport`. See the
 [upstream documentation](https://github.com/hyperium/h3/tree/master/h3-webtransport)
 for protocol details and the
-[local example](https://github.com/iadev09/h3/blob/forked/0.0.8/examples/webtransport_server.rs)
+[local example](https://github.com/iadev09/h3/blob/forked/examples/webtransport_server.rs)
 for this fork's API. The
-[fork README](https://github.com/iadev09/h3/blob/forked/0.0.8/README.md) describes
+[fork README](https://github.com/iadev09/h3/blob/forked/README.md) describes
 provenance and maintenance policy.
 
 Session close capsules and data stream application-error mapping are available
 from fork `0.0.4`. See the
-[release notes](https://github.com/iadev09/h3/blob/forked/0.0.8/README.md#release-004)
+[release notes](https://github.com/iadev09/h3/blob/forked/README.md#release-004)
 for migration from `0.0.3`.
 
 ## Connection and session ownership
@@ -93,5 +94,5 @@ session close capsules stay unchanged; the stream-code mapping does not apply
 to them.
 
 This is an independent, experimental fork, not an official Hyperium release.
-Licensed under [MIT](https://github.com/iadev09/h3/blob/forked/0.0.8/LICENSE), with
+Licensed under [MIT](https://github.com/iadev09/h3/blob/forked/LICENSE), with
 original copyright notices preserved.
