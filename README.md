@@ -158,6 +158,9 @@ upstream changes and retain the fork's package identity. Preserve released
 history and tags. Fork README files describe this distribution and link to
 upstream documentation rather than maintaining copies of it.
 
+The [upstream review log](docs/UPSTREAM.md) records reviewed revisions and
+fork adaptations for reconciling later upstream changes.
+
 Report fork packaging or integration issues at
 [iadev09/h3](https://github.com/iadev09/h3/issues). Protocol fixes should be
 contributed upstream when applicable. See [the release workflow](https://github.com/iadev09/h3/blob/forked/0.0.8/docs/PUBLISH.md)
