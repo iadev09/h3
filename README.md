@@ -12,7 +12,6 @@ readiness.
 ## Packages
 
 All four packages live in this repository and depend on the forked family.
-This checkout prepares `0.0.5`. The published version is `0.0.4`.
 
 | Package | Version | Rust crate name |
 | --- | --- | --- |
@@ -34,7 +33,7 @@ The initial fork is based on
 upstream commit [`43745ad`](https://github.com/hyperium/h3/commit/43745ad87e95b0c035ac9c547aad467303213425),
 including all changes merged through that commit.
 
-## Unreleased 0.0.5
+## Release 0.0.5
 
 This family incorporates upstream through
 [`8485672`](https://github.com/hyperium/h3/commit/8485672) on the H3 `0.0.8`
@@ -135,8 +134,7 @@ have not changed.
 
 ## Dependencies
 
-Use these aliases to retain the upstream Rust import names when `0.0.5` is
-available on crates.io. Until then, use `0.0.4` for the published family.
+Use these crates.io package aliases to retain the upstream Rust import names.
 
 ```toml
 [dependencies]

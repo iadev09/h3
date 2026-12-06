@@ -4,8 +4,7 @@ The Quinn adapter in the [h3-forked family](https://github.com/iadev09/h3/tree/f
 This independent, experimental fork connects `h3-forked` to the official Quinn
 `0.11` series and accepts `quinn::Connection` directly.
 
-For the upcoming `0.0.5` family, use the following dependencies. The published
-family is `0.0.4`.
+Add the crates.io dependencies for the `0.0.5` family.
 
 ```toml
 [dependencies]

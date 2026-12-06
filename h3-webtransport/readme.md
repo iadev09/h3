@@ -4,8 +4,7 @@ The WebTransport extension in the
 [h3-forked family](https://github.com/iadev09/h3/tree/forked). It depends on
 `h3-forked` and `h3-datagram-forked`.
 
-For the upcoming `0.0.5` family, use the following dependency. The published
-family is `0.0.4`.
+Add the crates.io dependency for the `0.0.5` family.
 
 ```toml
 [dependencies]
