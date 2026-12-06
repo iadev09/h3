@@ -540,6 +540,10 @@ impl Settings {
             let identifier = SettingId::decode(buf).map_err(|_| SettingsError::Malformed)?;
             let value = buf.get_var().map_err(|_| SettingsError::Malformed)?;
 
+            if identifier == SettingId::H3_DATAGRAM && value > 1 {
+                return Err(SettingsError::InvalidSettingValue(identifier, value));
+            }
+
             if identifier.is_forbidden() {
                 //= https://www.rfc-editor.org/rfc/rfc9114#section-7.2.4.1
                 //# Setting identifiers that were defined in [HTTP/2] where there is no
