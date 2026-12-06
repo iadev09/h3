@@ -45,8 +45,7 @@ accepted SHA and any remaining adaptation here. Protocol references include
 
 The macOS arm64 workspace suite passed with all features and Quinn 0.11.9.
 Feature builds covered H3 and Quinn without defaults, Quinn with `datagram`,
-and WebTransport without defaults. Browser and downstream deployment testing
-remain open.
+and WebTransport without defaults.
 
 The #368 A/B compared release builds in four alternating runs per binary.
 Four concurrent quiche clients downloaded 128 HTTP/3 responses of 2 MiB per
@@ -54,3 +53,23 @@ run over loopback. Full body verification passed before timed requests. Median
 throughput was 120.8 MiB/s before and 118.1 MiB/s after. This trial did not
 establish a throughput gain. The buffer test verifies payload storage is
 shared, and the suite exercises cancelling a send under flow control.
+
+### Claviron end-to-end
+
+On 2026-12-06, Claviron `0.2.9` used all four local fork packages at `8326149`
+with official Quinn `0.11.12` on macOS arm64. The `edge-server` and `uv-link`
+examples ran on loopback. The client was aioquic `1.9.2` and verified TLS
+against the test CA.
+
+- HTTP/3 negotiated `h3`. A static GET returned `200` with the expected body.
+  A POST through Orbit returned `200` and echoed all 32 KiB byte for byte.
+- Two WebTransport CONNECT requests on one QUIC connection returned `200`
+  with session IDs 8 and 12. Their bidirectional streams echoed text and a
+  48 KiB binary message. A close capsule reset only its own session's stream.
+  The sibling session and a later HTTP/3 GET continued to work.
+
+The same checks passed again after resolving the four fork packages at
+`0.0.5` and rebuilding the Claviron `0.2.9` source checkout. The Claviron
+package version stayed at `0.2.9`.
+
+Browser and production deployment testing remain open.
