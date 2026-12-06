@@ -29,6 +29,10 @@ impl InternalConnectionError {
     /// Creates a new internal connection error from a frame error
     pub fn got_frame_error(value: FrameProtocolError) -> Self {
         match value {
+            FrameProtocolError::PayloadLimitExceeded { length, limit } => InternalConnectionError {
+                code: Code::H3_EXCESSIVE_LOAD,
+                message: format!("frame payload length {length} exceeds the limit of {limit}"),
+            },
             FrameProtocolError::InvalidStreamId(id) => InternalConnectionError {
                 code: Code::H3_ID_ERROR,
                 message: format!("invalid stream id: {}", id),

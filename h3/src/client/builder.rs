@@ -93,6 +93,13 @@ impl Builder {
         self
     }
 
+    /// Maximum payload size, in bytes, of an incoming frame that must be buffered.
+    /// The default is 1 MiB. DATA and unknown extension payloads are streamed.
+    pub fn max_buffered_frame_len(&mut self, value: u64) -> &mut Self {
+        self.config.max_buffered_frame_len = value;
+        self
+    }
+
     /// Set the maximum header size this client is willing to accept
     ///
     /// See [header size constraints] section of the specification for details.
@@ -146,6 +153,7 @@ impl Builder {
             open,
             conn_state,
             max_field_section_size: self.config.settings.max_field_section_size,
+            max_buffered_frame_len: self.config.max_buffered_frame_len,
             sender_count: Arc::new(AtomicUsize::new(1)),
             send_grease_frame: self.config.send_grease,
             _buf: PhantomData,

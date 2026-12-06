@@ -2,9 +2,6 @@ use std::task::{Context, Poll};
 
 use bytes::Buf;
 
-#[cfg(feature = "tracing")]
-use tracing::trace;
-
 use crate::error::Code;
 use crate::proto::frame::SettingsError;
 use crate::proto::push::InvalidPushId;
@@ -18,6 +15,8 @@ use crate::{
     },
     quic::{BidiStream, RecvStream, SendStream},
 };
+
+pub(crate) const DEFAULT_MAX_BUFFERED_FRAME_LEN: u64 = 1024 * 1024;
 
 /// Decodes Frames from the underlying QUIC stream
 pub struct FrameStream<S, B> {
@@ -34,6 +33,11 @@ impl<S, B> FrameStream<S, B> {
             decoder: FrameDecoder::default(),
             remaining_data: 0,
         }
+    }
+
+    pub(crate) fn with_max_buffered_frame_len(mut self, limit: u64) -> Self {
+        self.decoder.max_buffered_frame_len = limit;
+        self
     }
 
     /// Unwraps the Framed streamer and returns the underlying stream **without** data loss for
@@ -88,7 +92,7 @@ where
                 Poll::Ready(false) => continue,
                 Poll::Pending => return Poll::Pending,
                 Poll::Ready(true) => {
-                    if self.stream.buf_mut().has_remaining() {
+                    if self.stream.buf_mut().has_remaining() || self.decoder.skipping != 0 {
                         // Reached the end of receive stream, but there is still some data:
                         // The frame is incomplete.
                         return Poll::Ready(Err(FrameStreamError::UnexpectedEnd));
@@ -212,9 +216,20 @@ where
     }
 }
 
-#[derive(Default)]
 pub struct FrameDecoder {
     expected: Option<usize>,
+    skipping: u64,
+    max_buffered_frame_len: u64,
+}
+
+impl Default for FrameDecoder {
+    fn default() -> Self {
+        Self {
+            expected: None,
+            skipping: 0,
+            max_buffered_frame_len: DEFAULT_MAX_BUFFERED_FRAME_LEN,
+        }
+    }
 }
 
 impl FrameDecoder {
@@ -225,6 +240,11 @@ impl FrameDecoder {
         // Decode in a loop since we ignore unknown frames, and there may be
         // other frames already in our BufList.
         loop {
+            if self.skipping != 0 {
+                let discarded = self.skipping.min(src.remaining() as u64);
+                src.advance(discarded as usize);
+                self.skipping -= discarded;
+            }
             if !src.has_remaining() {
                 return Ok(None);
             }
@@ -237,12 +257,12 @@ impl FrameDecoder {
 
             let (pos, decoded) = {
                 let mut cur = src.cursor();
-                let decoded = Frame::decode(&mut cur);
+                let decoded = Frame::decode_streaming(&mut cur, self.max_buffered_frame_len);
                 (cur.position(), decoded)
             };
 
             match decoded {
-                Err(frame::FrameError::UnknownFrame(_ty)) => {
+                Err(frame::FrameError::SkipPayload(length)) => {
                     //= https://www.rfc-editor.org/rfc/rfc9114#section-4.1
                     //# Frames of unknown types (Section 9), including reserved frames
                     //# (Section 7.2.8) MAY be sent on a request or push stream before,
@@ -250,12 +270,15 @@ impl FrameDecoder {
                     //= https://www.rfc-editor.org/rfc/rfc9114#section-7.2.8
                     //# Endpoints MUST
                     //# NOT consider these frames to have any meaning upon receipt.
-                    #[cfg(feature = "tracing")]
-                    trace!("ignore unknown frame type {:#x}", _ty);
-
                     src.advance(pos);
                     self.expected = None;
+                    self.skipping = length;
                     continue;
+                }
+                Err(frame::FrameError::PayloadLimitExceeded { length, limit }) => {
+                    return Err(FrameStreamError::Proto(
+                        FrameProtocolError::PayloadLimitExceeded { length, limit },
+                    ));
                 }
                 Err(frame::FrameError::Incomplete(min)) => {
                     self.expected = Some(min);
@@ -293,6 +316,9 @@ impl FrameDecoder {
                 Err(frame::FrameError::Malformed) => {
                     return Err(FrameStreamError::Proto(FrameProtocolError::Malformed));
                 }
+                Err(frame::FrameError::UnknownFrame(_)) => {
+                    unreachable!("streaming decoder skips unknown payloads")
+                }
             }
         }
     }
@@ -309,6 +335,7 @@ pub enum FrameStreamError {
 #[derive(Debug, PartialEq)]
 /// Protocol specific errors that can occur while decoding frames in a stream
 pub enum FrameProtocolError {
+    PayloadLimitExceeded { length: u64, limit: u64 },
     Malformed,
     ForbiddenFrame(u64), // Known (http2) frames that should generate an error
     InvalidFrameValue,
@@ -329,6 +356,60 @@ mod tests {
     use crate::proto::{coding::Encode, frame::FrameType, varint::VarInt};
 
     // Decoder
+
+    #[test]
+    fn buffering_limit_applies_only_to_frames_with_buffered_payloads() {
+        let mut decoder = FrameDecoder {
+            max_buffered_frame_len: 3,
+            ..FrameDecoder::default()
+        };
+        let mut header = BytesMut::new();
+        Frame::headers(&b"body"[..]).encode(&mut header);
+        let mut header = BufList::from(header);
+        assert_matches!(
+            decoder.decode(&mut header),
+            Err(FrameStreamError::Proto(FrameProtocolError::PayloadLimitExceeded {
+                length: 4,
+                limit: 3,
+            }))
+        );
+
+        let mut data = BytesMut::new();
+        Frame::Data(&b"body"[..]).encode(&mut data);
+        assert_matches!(
+            decoder.decode(&mut BufList::from(data)),
+            Ok(Some(Frame::Data(PayloadLen(4))))
+        );
+    }
+
+    #[test]
+    fn unknown_frame_is_discarded_as_its_payload_arrives() {
+        let mut first = BytesMut::new();
+        Frame::<Bytes>::Grease.encode(&mut first);
+        first.truncate(first.len() - 4);
+        let mut incoming = BufList::from(first);
+        let mut decoder = FrameDecoder::default();
+        assert_matches!(decoder.decode(&mut incoming), Ok(None));
+        assert!(!incoming.has_remaining());
+
+        let mut next = BytesMut::from(&b"ease"[..]);
+        Frame::headers(&b"ok"[..]).encode_with_payload(&mut next);
+        incoming.push(next);
+        assert_matches!(decoder.decode(&mut incoming), Ok(Some(Frame::Headers(data))) if data == "ok");
+    }
+
+    #[test]
+    fn fragmented_webtransport_session_id_waits_for_the_rest_of_the_header() {
+        let session_id = crate::webtransport::SessionId::try_from(64).unwrap();
+        let mut frame = BytesMut::new();
+        Frame::<Bytes>::WebTransportStream(session_id).encode(&mut frame);
+        let first = frame.split_to(frame.len() - 1);
+        let mut incoming = BufList::from(first);
+        let mut decoder = FrameDecoder::default();
+        assert_matches!(decoder.decode(&mut incoming), Ok(None));
+        incoming.push(frame);
+        assert_matches!(decoder.decode(&mut incoming), Ok(Some(Frame::WebTransportStream(id))) if id == session_id);
+    }
 
     #[test]
     fn one_frame() {

@@ -22,6 +22,7 @@ pub struct Config {
 
     /// Maximum number of extension streams buffered awaiting a consumer.
     pub(crate) max_buffered_extension_streams: usize,
+    pub(crate) max_buffered_frame_len: u64,
 }
 
 /// HTTP/3 Settings
@@ -78,6 +79,7 @@ impl TryFrom<Config> for frame::Settings {
         let Config {
             send_grease,
             max_buffered_extension_streams: _,
+            max_buffered_frame_len: _,
             #[cfg(test)]
                 send_settings: _,
             settings:
@@ -174,6 +176,7 @@ impl Default for Config {
         Self {
             send_grease: true,
             max_buffered_extension_streams: usize::MAX,
+            max_buffered_frame_len: crate::frame::DEFAULT_MAX_BUFFERED_FRAME_LEN,
             #[cfg(test)]
             send_settings: true,
             settings: Settings {

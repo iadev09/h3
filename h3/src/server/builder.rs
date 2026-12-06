@@ -81,6 +81,13 @@ impl Builder {
         self
     }
 
+    /// Maximum payload size, in bytes, of an incoming frame that must be buffered.
+    /// The default is 1 MiB. DATA and unknown extension payloads are streamed.
+    pub fn max_buffered_frame_len(&mut self, value: u64) -> &mut Self {
+        self.config.max_buffered_frame_len = value;
+        self
+    }
+
     /// Set the maximum header size this client is willing to accept
     ///
     /// See [header size constraints] section of the specification for details.
