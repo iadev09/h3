@@ -1026,6 +1026,7 @@ where
 
         Poll::Ready(Ok(Some(
             Header::try_from(fields)
+                .and_then(Header::into_trailer_fields)
                 .map_err(|_e| {
                     //= https://www.rfc-editor.org/rfc/rfc9114#section-4.1.2
                     //# Malformed requests or responses that are
@@ -1036,10 +1037,9 @@ where
                     self.stop_sending(Code::H3_MESSAGE_ERROR);
                     StreamError::StreamError {
                         code: Code::H3_MESSAGE_ERROR,
-                        reason: "malformed request".to_string(),
+                        reason: "malformed trailers".to_string(),
                     }
-                })?
-                .into_fields(),
+                })?,
         )))
     }
 

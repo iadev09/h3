@@ -182,16 +182,9 @@ where
         //# Clients MUST NOT
         //# accept a malformed response.
         let (status, headers) = Header::try_from(fields)
+            .and_then(Header::into_response_parts)
             .map_err(|_e| {
-                self.inner.stream.stop_sending(Code::H3_REQUEST_CANCELLED);
-                StreamError::StreamError {
-                    code: Code::H3_MESSAGE_ERROR,
-                    reason: "Received malformed header".to_string(),
-                }
-            })?
-            .into_response_parts()
-            .map_err(|_e| {
-                self.inner.stream.stop_sending(Code::H3_REQUEST_CANCELLED);
+                self.inner.stream.stop_sending(Code::H3_MESSAGE_ERROR);
                 StreamError::StreamError {
                     code: Code::H3_MESSAGE_ERROR,
                     reason: "Received malformed header".to_string(),

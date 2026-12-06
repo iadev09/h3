@@ -59,6 +59,9 @@ impl Header {
     pub fn into_request_parts(
         self,
     ) -> Result<(Method, Uri, Option<Protocol>, HeaderMap), HeaderError> {
+        if self.pseudo.status.is_some() {
+            return Err(HeaderError::PseudoInWrongSection);
+        }
         let mut uri = Uri::builder();
 
         if let Some(path) = self.pseudo.path {
@@ -111,10 +114,26 @@ impl Header {
         //# carries the HTTP status code; see Section 15 of [HTTP].  This pseudo-
         //# header field MUST be included in all responses; otherwise, the
         //# response is malformed (see Section 4.1.2).
-        Ok((
-            self.pseudo.status.ok_or(HeaderError::MissingStatus)?,
-            self.fields,
-        ))
+        let status = self.pseudo.status.ok_or(HeaderError::MissingStatus)?;
+        if self.pseudo.len() != 1 {
+            return Err(HeaderError::PseudoInWrongSection);
+        }
+        if self.fields.contains_key(header::TE) {
+            return Err(HeaderError::InvalidTe);
+        }
+
+        Ok((status, self.fields))
+    }
+
+    pub(crate) fn into_trailer_fields(self) -> Result<HeaderMap, HeaderError> {
+        if self.pseudo.len() != 0 {
+            return Err(HeaderError::PseudoInWrongSection);
+        }
+        if self.fields.contains_key(header::TE) {
+            return Err(HeaderError::InvalidTe);
+        }
+
+        Ok(self.into_fields())
     }
 
     pub fn into_fields(self) -> HeaderMap {
@@ -317,11 +336,28 @@ impl Field {
         //# treated as malformed.
 
         if name[0] != b':' {
-            return Ok(Field::Header((
-                HeaderName::from_lowercase(name).map_err(|_| HeaderError::invalid_name(name))?,
-                HeaderValue::from_bytes(value.as_ref())
-                    .map_err(|_| HeaderError::invalid_value(name, value))?,
-            )));
+            // RFC 9114 section 4.2 forbids connection-specific fields.
+            if matches!(
+                name,
+                b"connection" | b"keep-alive" | b"proxy-connection" | b"transfer-encoding" | b"upgrade"
+            ) {
+                return Err(HeaderError::ConnectionSpecificField);
+            }
+
+            let field_name =
+                HeaderName::from_lowercase(name).map_err(|_| HeaderError::invalid_name(name))?;
+            let value = HeaderValue::from_bytes(value.as_ref())
+                .map_err(|_| HeaderError::invalid_value(name, value))?;
+            if field_name == header::TE
+                && !value.to_str().is_ok_and(|value| {
+                    value
+                        .trim_matches([' ', '\t'])
+                        .eq_ignore_ascii_case("trailers")
+                })
+            {
+                return Err(HeaderError::InvalidTe);
+            }
+            return Ok(Field::Header((field_name, value)));
         }
 
         Ok(match name {
@@ -487,6 +523,9 @@ pub enum HeaderError {
     ContradictedAuthority,
     PseudoAfterRegularField,
     DuplicatePseudoHeader(&'static str),
+    PseudoInWrongSection,
+    ConnectionSpecificField,
+    InvalidTe,
     ExcessiveHeaders,
     DuplicateHost,
 }
@@ -529,6 +568,11 @@ impl fmt::Display for HeaderError {
             HeaderError::DuplicatePseudoHeader(name) => {
                 write!(f, "duplicate pseudo-header field: {}", name)
             }
+            HeaderError::PseudoInWrongSection => {
+                f.write_str("pseudo-header field is not allowed in this field section")
+            }
+            HeaderError::ConnectionSpecificField => f.write_str("connection-specific header field"),
+            HeaderError::InvalidTe => f.write_str("TE must contain trailers and appear on a request"),
             HeaderError::DuplicateHost => write!(f, "multiple host header fields"),
             HeaderError::PseudoAfterRegularField => {
                 write!(
@@ -545,6 +589,63 @@ impl fmt::Display for HeaderError {
 mod tests {
     use super::*;
     use assert_matches::assert_matches;
+
+    #[test]
+    fn received_connection_specific_fields_are_rejected() {
+        for name in [
+            "connection",
+            "keep-alive",
+            "proxy-connection",
+            "transfer-encoding",
+            "upgrade",
+        ] {
+            assert_matches!(
+                Header::try_from(vec![HeaderField::from((name, "example"))]),
+                Err(HeaderError::ConnectionSpecificField)
+            );
+        }
+    }
+
+    #[test]
+    fn te_trailers_is_allowed_only_in_request_headers() {
+        let request = Header::try_from(vec![
+            HeaderField::from((":method", "GET")),
+            HeaderField::from((":authority", "example.test")),
+            HeaderField::from(("te", " Trailers\t")),
+        ])
+        .unwrap();
+        assert_matches!(request.into_request_parts(), Ok(_));
+
+        let response = Header::try_from(vec![
+            HeaderField::from((":status", "200")),
+            HeaderField::from(("te", "trailers")),
+        ])
+        .unwrap();
+        assert_matches!(response.into_response_parts(), Err(HeaderError::InvalidTe));
+
+        let trailers = Header::try_from(vec![HeaderField::from(("te", "trailers"))]).unwrap();
+        assert_matches!(trailers.into_trailer_fields(), Err(HeaderError::InvalidTe));
+    }
+
+    #[test]
+    fn pseudo_headers_are_confined_to_their_message_section() {
+        let response = Header::try_from(vec![
+            HeaderField::from((":status", "200")),
+            HeaderField::from((":method", "GET")),
+            HeaderField::from((":authority", "example.test")),
+        ])
+        .unwrap();
+        assert_matches!(
+            response.into_response_parts(),
+            Err(HeaderError::PseudoInWrongSection)
+        );
+
+        let trailers = Header::try_from(vec![HeaderField::from((":status", "200"))]).unwrap();
+        assert_matches!(
+            trailers.into_trailer_fields(),
+            Err(HeaderError::PseudoInWrongSection)
+        );
+    }
 
     #[test]
     fn request_has_no_authority_nor_host() {
